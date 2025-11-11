@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GlucoPredict – Prediction Results</title>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <style>
+    body {
+      margin: 0;
+      background: #f4f7fb;
+      font-family: "Segoe UI", sans-serif;
+    }
+
+    .navbar {
+      background: #1976d2;
+      padding: 18px 40px;
+      color: white;
+      font-size: 1.35rem;
+      font-weight: 600;
+      box-shadow: 0 3px 6px rgba(0,0,0,0.2);
+    }
+
+    .container {
+      max-width: 1100px;
+      margin: 30px auto;
+      padding: 20px;
+    }
+
+    .section-title {
+      font-size: 1.8rem;
+      color: #1e3c60;
+      text-align: center;
+      margin-bottom: 10px;
+    }
+
+    .subtitle {
+      text-align: center;
+      color: #666;
+      font-size: 0.95rem;
+      margin-bottom: 25px;
+    }
+
+    .alert {
+      background: #fff8e1;
+      border-left: 4px solid #ffb300;
+      padding: 20px;
+      margin-bottom: 25px;
+      border-radius: 10px;
+      color: #8a6d00;
+      box-shadow: 0 6px 15px rgba(0,0,0,0.1);
+    }
+
+    /* --- Stat Cards --- */
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 20px;
+      margin-bottom: 25px;
+    }
+
+    .stat-card {
+      background: white;
+      padding: 25px;
+      border-radius: 14px;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.12);
+      text-align: center;
+      transition: 0.3s;
+    }
+
+    .stat-card:hover {
+      transform: translateY(-4px);
+    }
+
+    .stat-title {
+      color: #888;
+      font-size: 0.9rem;
+      letter-spacing: 1px;
+      margin-bottom: 6px;
+      text-transform: uppercase;
+    }
+
+    .stat-value {
+      color: #1976d2;
+      font-size: 2rem;
+      font-weight: bold;
+    }
+
+    .stat-unit {
+      color: #999;
+      font-size: 0.9rem;
+      margin-left: 5px;
+    }
+
+    /* --- Chart --- */
+    .chart-box {
+      background: white;
+      padding: 30px;
+      border-radius: 16px;
+      box-shadow: 0 6px 25px rgba(0,0,0,0.12);
+      margin-bottom: 25px;
+    }
+
+    .actions {
+      text-align: center;
+      margin-top: 20px;
+    }
+
+    .btn {
+      padding: 14px 28px;
+      margin: 5px;
+      border-radius: 10px;
+      border: none;
+      font-size: 1rem;
+      cursor: pointer;
+      font-weight: 600;
+    }
+
+    .btn-primary {
+      background: #1976d2;
+      color: white;
+    }
+
+    .btn-primary:hover {
+      background: #125a9c;
+    }
+
+    .btn-secondary {
+      background: white;
+      color: #1976d2;
+      border: 2px solid #1976d2;
+    }
+
+    .btn-secondary:hover {
+      background: #ebf3ff;
+    }
+
+  </style>
+</head>
+
+<body>
+
+  <div class="navbar">GlucoPredict – Medical Forecasting</div>
+
+  <div class="container">
+
+    <div class="section-title">Prediction Results</div>
+    <div class="subtitle">AI-based 30-minute glucose level forecast</div>
+
+    <div class="alert">
+      ⚠️ These predictions are for research / demonstration use only.  
+      Consult healthcare professionals for medical decisions.
+    </div>
+
+    <!-- STAT CARDS -->
+    <div class="stats">
+      <div class="stat-card">
+        <div class="stat-title">Current Glucose</div>
+        <div class="stat-value" id="currentValue">--</div>
+        <span class="stat-unit">mg/dL</span>
+      </div>
+
+      <div class="stat-card">
+        <div class="stat-title">Predicted Glucose</div>
+        <div class="stat-value" id="predictedValue">--</div>
+        <span class="stat-unit">mg/dL</span>
+      </div>
+
+      <div class="stat-card">
+        <div class="stat-title">Trend</div>
+        <div class="stat-value" id="trendValue">--</div>
+        <span class="stat-unit">mg/dL</span>
+      </div>
+    </div>
+
+    <!-- CHART -->
+    <div class="chart-box">
+      <canvas id="glucoseChart" height="380"></canvas>
+    </div>
+
+    <div class="actions">
+      <a href="/" class="btn btn-primary">Predict Another File</a>
+      <button onclick="downloadChart()" class="btn btn-secondary">Download Chart</button>
+    </div>
+
+  </div>
+
+  <script>
+    // Flask-injected values
+    const historyLabels = {{ history_labels|tojson }};
+    const historyData = {{ history_data|tojson }};
+    const predLabels = {{ pred_labels|tojson }};
+    const predData = {{ pred_data|tojson }};
+
+    const current = historyData[historyData.length - 1];
+    const predicted = predData[predData.length - 1];
+    const trendValue = predicted - current;
+
+    document.getElementById("currentValue").textContent = current.toFixed(1);
+    document.getElementById("predictedValue").textContent = predicted.toFixed(1);
+
+    document.getElementById("trendValue").textContent =
+      (trendValue >= 0 ? "+" : "") + trendValue.toFixed(1);
+
+    // Chart
+    const ctx = document.getElementById("glucoseChart").getContext("2d");
+
+    const chart = new Chart(ctx, {
+      type: "line",
+      data: {
+        labels: historyLabels.concat(predLabels),
+        datasets: [
+          {
+            label: "Historical",
+            data: historyData,
+            borderColor: "#1976d2",
+            backgroundColor: "rgba(25,118,210,0.10)",
+            borderWidth: 3,
+            pointRadius: 4,
+            tension: 0.35,
+            fill: true
+          },
+          {
+            label: "Predicted",
+            data: Array(historyData.length).fill(null).concat(predData),
+            borderColor: "#00bfa5",
+            backgroundColor: "rgba(0,191,165,0.10)",
+            borderDash: [8,4],
+            borderWidth: 3,
+            pointRadius: 4,
+            tension: 0.35,
+            fill: true
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: {
+            position: "top"
+          }
+        },
+        scales: {
+          y: {
+            title: {
+              display: true,
+              text: "Glucose (mg/dL)"
+            }
+          }
+        }
+      }
+    });
+
+    function downloadChart() {
+      const a = document.createElement("a");
+      a.href = chart.toBase64Image();
+      a.download = "glucose_prediction.png";
+      a.click();
+    }
+  </script>
+
+</body>
+</html>
